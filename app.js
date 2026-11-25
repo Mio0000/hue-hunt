@@ -502,7 +502,7 @@ function showScreen(s) {
   if (s === 'camera') { closeDrawer(); pureImgs.clear(); startCam(); }
   else { stopCam(); hideSnapToast(); renderOut(); scrollReceiptToEnd(); }
 }
-$('log-btn').onclick = () => { tick(980); showScreen('out'); };
+$('log-btn').onclick = () => { tick(980); outTab = 'grid'; swapSel = null; showScreen('out'); };
 $('o-camera').onclick = () => { tick(1320, 0.025); showScreen('camera'); };
 // 別アプリに切り替えたらカメラを止め、戻ったら再開
 document.addEventListener('visibilitychange', () => {
@@ -1127,7 +1127,7 @@ $('detail').addEventListener('click', (ev) => { if (ev.target === $('detail')) c
 // 画面B：OUTPUT（一覧 兼 書き出し）：RECEIPT / GRID
 // 絞り込みは今日の色（カメラと同期）。操作は下部ドックだけ
 // =========================================================
-let outTab = store.get('sanpo-out-tab') === 'grid' ? 'grid' : 'receipt'; // 前回のタブを記憶
+let outTab = 'grid'; // 一覧は毎回 GRID から開く（RECEIPT はタブで切り替え）
 let rcpt = { ratio: 'story', paper: 'white' };
 try { Object.assign(rcpt, JSON.parse(store.get('sanpo-rcpt') || '{}')); } catch {}
 const saveRcpt = () => store.set('sanpo-rcpt', JSON.stringify(rcpt));
@@ -1225,7 +1225,6 @@ function setOutTab(t) {
   if (outTab === t) return;
   tick(1180);
   outTab = t;
-  store.set('sanpo-out-tab', t);
   swapSel = null;
   closeDrawer();
   renderOut();

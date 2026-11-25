@@ -431,7 +431,6 @@ function renderToday() {
   // 上部は最小限のステータスだけ：● RED · 04/09
   $('cam-status').innerHTML = `<span class="led${c ? '' : ' multi'}"></span><b>${c ? c.en : 'AUTO'}</b> · ${c ? `${pad2(todayHits(c))}/${pad2(todayShots())}` : pad2(todayShots())}`;
   renderCamColors();
-  renderCamHint();
 }
 
 // 今日の色の選択肢（6色＋「決めない」）。決めない＝カメラでは AUTO（自動で振り分け）、OUTPUT では ALL（全部）
@@ -606,12 +605,6 @@ function updateLive() {
     $('f-match').classList.toggle('hit', hit);
     $('cam-finder').classList.toggle('hit', hit);
   }
-}
-function renderCamHint() {
-  const tc = todayColor();
-  $('cam-hint').textContent = tc
-    ? `AIM AT ${tc.en} · ${tc.label}のものに向けて、MATCHが上がったらSNAP`
-    : 'AUTO · 撮った写真をいちばん近い色に自動で振り分けます';
 }
 
 $('cam-flip').onclick = () => { tick(900); camFacing = camFacing === 'environment' ? 'user' : 'environment'; stopCam(); startCam(); };

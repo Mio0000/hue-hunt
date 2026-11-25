@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>HUE HUNT</title>
+  <meta name="description" content="今日の色を決めて、その色だけを撮って集める。カメラ起動ファーストのカラーハンティング図鑑">
+  <meta name="theme-color" content="#111214">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="HUE HUNT">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app" id="app" data-screen="camera" data-otab="receipt">
+
+  <!-- =========================================================
+       画面A：CAMERA（起動時のデフォルト）
+       上部はステータスと ≡ だけ。操作はすべて下部（親指ゾーン）
+       ========================================================= -->
+  <section class="screen cam-screen" id="screen-camera" aria-label="カメラ">
+    <header class="status-bar">
+      <span class="mono status" id="cam-status" title="今日：テーマ色で撮った数 / 撮った数"></span>
+      <button type="button" class="sys-btn mono" data-sys aria-label="システムメニュー">≡</button>
+    </header>
+
+    <div class="cam-stage">
+      <div class="finder live" id="cam-finder">
+        <video id="cam-video" playsinline muted autoplay></video>
+        <div class="thirds" aria-hidden="true"></div>
+        <div class="reticle" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
+        <button type="button" class="f-flip mono" id="cam-flip" aria-label="カメラの切り替え">⟲ FLIP</button>
+        <span class="f-read f-hex mono" id="f-hex"></span>
+        <span class="f-read f-match mono" id="f-match"></span>
+        <div class="cam-msg" id="cam-msg" hidden>
+          <p class="mono">CAMERA OFFLINE</p>
+          <p id="cam-msg-text"></p>
+          <div class="cam-msg-actions">
+            <button type="button" class="btn mono" id="cam-retry">● カメラを起動</button>
+            <label for="album" class="btn mono">↑ アルバムから選ぶ</label>
+          </div>
+        </div>
+        <div class="flash" id="cam-flash"></div>
+      </div>
+      <p class="mono cam-hint" id="cam-hint"></p>
+    </div>
+
+    <div class="dock cam-dock">
+      <button type="button" class="snap-toast mono" id="snap-toast" hidden><span class="st-text" id="st-text"></span><span class="st-memo">MEMO ›</span></button>
+      <div class="color-pills" id="cam-colors" role="radiogroup" aria-label="今日の色"></div>
+      <div class="deck">
+        <button type="button" class="log-btn" id="log-btn" aria-label="一覧・書き出しを開く">
+          <span class="log-thumb" id="log-thumb"></span>
+          <span class="mono log-n" id="log-n">00</span>
+        </button>
+        <button type="button" class="cam-shutter" id="cam-snap" aria-label="シャッター">
+          <span class="led"></span><span class="mono">SNAP</span>
+        </button>
+        <label for="album" class="deck-side mono" aria-label="アルバムから選ぶ"><span class="ico">↑</span>ALBUM</label>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       画面B：OUTPUT（一覧 兼 書き出し）：RECEIPT / GRID
+       ========================================================= -->
+  <section class="screen out-screen" id="screen-out" aria-label="一覧・書き出し">
+    <header class="status-bar">
+      <span class="mono status" id="o-title"></span>
+      <span class="mono o-mode" id="o-mode"></span>
+    </header>
+
+    <div class="out-body">
+      <!-- RECEIPT（感熱紙レシート：行タップで小窓） -->
+      <section class="view rcpt" id="view-receipt">
+        <div class="printer mono">
+          <div class="printer-row"><span>COLOR LAB PRINTER v2.0</span><span class="lcd-status"><span class="led"></span>QTY: <b id="r-qty">00</b></span></div>
+          <div class="slit"></div>
+        </div>
+        <div class="roll" id="r-roll">
+          <div class="paper" id="r-paper"></div>
+          <svg class="zigzag" viewBox="0 0 320 10" preserveAspectRatio="none" aria-hidden="true"><path id="r-zig"/></svg>
+        </div>
+      </section>
+
+      <!-- PURE GRID（文字・装飾なしのライブプレビュー：2回タップで入れ替え・長押しで詳細） -->
+      <section class="view gridv" id="view-grid">
+        <div class="g-stage" id="g-stage">
+          <img id="g-img" alt="PURE GRID プレビュー" draggable="false">
+          <div class="swap-sel" id="g-sel" hidden></div>
+          <p class="mono g-empty" id="g-empty" hidden>NO PHOTOS<br>CAMERA で撮ると並びます</p>
+        </div>
+        <div class="g-bar mono">
+          <span class="g-info" id="g-info"></span>
+          <span class="g-acts">
+            <button type="button" class="mini mono" id="g-detail" hidden>ⓘ DETAIL</button>
+            <button type="button" class="mini mono" id="g-del" hidden>DEL</button>
+            <button type="button" class="mini mono" id="g-reset" hidden>↺ RESET</button>
+          </span>
+        </div>
+      </section>
+    </div>
+
+    <div class="dock out-dock">
+      <div class="drawer" id="o-drawer" hidden>
+        <p class="mono drawer-head" id="o-drawer-head"></p>
+        <div class="drawer-chips" id="o-drawer-chips" role="radiogroup"></div>
+      </div>
+      <div class="dock-sub settings" id="o-settings" aria-label="書き出しの設定"></div>
+      <div class="deck out-deck">
+        <button type="button" class="dock-btn mono" id="o-camera"><span class="ico">◉</span>CAMERA</button>
+        <div class="seg mono" role="tablist" aria-label="表示の切り替え">
+          <button type="button" role="tab" data-otab="receipt">RECEIPT</button>
+          <button type="button" role="tab" data-otab="grid">GRID</button>
+        </div>
+        <button type="button" class="dock-btn solid mono" id="o-save"><span class="ico">↓</span>SAVE</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+  <!-- 写真の入力（アルバム／標準カメラ） -->
+  <input type="file" id="album" accept="image/*" hidden>
+  <input type="file" id="camera" accept="image/*" capture="environment" hidden>
+
+  <!-- 詳細（カード画像） -->
+  <dialog id="detail" class="win">
+    <div class="win-bar mono"><span><span class="dot" id="d-dot"></span><span id="d-head">SAVE PHOTO</span></span><button type="button" class="win-x" aria-label="とじる">×</button></div>
+    <div class="win-body">
+      <div class="preview"><img id="d-card" alt="図鑑カード画像"></div>
+      <p class="mono tele-line" id="d-tele"></p>
+      <p class="mono pick-label">STYLE</p>
+      <div class="chips" id="d-frames" role="radiogroup" aria-label="フレーム"></div>
+      <p class="mono pick-label">FILTER</p>
+      <div class="chips" id="d-filters" role="radiogroup" aria-label="フィルター"></div>
+      <p class="hint">画像は長押しでも保存できます</p>
+      <p class="sub-info mono" id="d-loc"></p>
+      <div class="actions">
+        <button type="button" class="btn mono danger" id="d-delete">DEL</button>
+        <div class="right">
+          <button type="button" class="btn mono" id="d-close">CLOSE</button>
+          <button type="button" class="btn solid mono" id="d-save">↓ SAVE</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- 地図 -->
+  <dialog id="map-dialog" class="win wide">
+    <div class="win-bar mono"><span id="map-title">MAP.APP</span><button type="button" class="win-x" id="map-close" aria-label="とじる">×</button></div>
+    <div id="map" class="map"></div>
+    <p class="map-note" id="map-note" hidden></p>
+  </dialog>
+
+  <!-- 保存プレビュー：書き出される画像をそのまま確認してから保存 -->
+  <dialog id="save-view" class="win">
+    <div class="win-bar mono"><span id="sv-head">PREVIEW</span><button type="button" class="win-x" aria-label="とじる">×</button></div>
+    <div class="win-body">
+      <div class="preview dark"><img id="sv-img" class="collage-img" alt="書き出される画像"></div>
+      <p class="mono sv-spec" id="sv-spec"></p>
+      <p class="sv-note">画像を長押しでも保存できます。<br>保存しても元の写真はアプリにそのまま残ります。</p>
+      <div class="sv-actions">
+        <button type="button" class="btn solid mono" id="sv-save">↓ 画像を保存 / シェア</button>
+        <button type="button" class="btn mono" id="sv-close">閉じる</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- バックアップ -->
+  <dialog id="menu-dialog" class="win">
+    <div class="win-bar mono"><span>BACKUP.EXE</span><button type="button" class="win-x" aria-label="とじる">×</button></div>
+    <div class="win-body">
+      <h2 class="win-title">バックアップ</h2>
+      <p class="meta-text">図鑑のデータはこの端末の中だけに保存されています。機種変更やブラウザのデータ削除の前に書き出しておくと、別の端末でそのまま復元できます。</p>
+      <div class="menu-actions">
+        <button type="button" class="btn solid mono" id="export-btn">↓ EXPORT JSON（写真ごと書き出す）</button>
+        <label class="btn mono">
+          <input type="file" id="import-file" accept="application/json,.json" hidden>
+          ↑ IMPORT JSON（ファイルから読み込む）
+        </label>
+      </div>
+      <p class="mono meta" id="menu-stat"></p>
+      <div class="actions">
+        <span></span>
+        <button type="button" class="btn mono" id="menu-close">CLOSE</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- システムメニュー -->
+  <dialog id="sys-dialog" class="win">
+    <div class="win-bar mono"><span>SYSTEM.CFG</span><button type="button" class="win-x" aria-label="とじる">×</button></div>
+    <div class="win-body">
+      <div class="sys-list mono">
+        <button type="button" id="menu-btn"><span>⇩ BACKUP</span><em>JSONで書き出し・読み込み</em></button>
+        <button type="button" id="map-btn"><span>⌖ MAP</span><em>撮った場所の地図</em></button>
+        <button type="button" id="sample-add"><span>＋ SAMPLE DATA</span><em>お試し用の写真を9枚追加</em></button>
+        <button type="button" id="sample-del"><span>− CLEAR SAMPLES</span><em>サンプルだけ削除</em></button>
+      </div>
+      <p class="mono meta" id="sys-stat"></p>
+    </div>
+  </dialog>
+
+  <!-- 写真の詳細（ITEM #26）：色タグ・メモ・ベスト・保存・削除 -->
+  <dialog id="inspect" class="win">
+    <div class="win-bar mono"><span><span class="led" id="i-led"></span><span id="i-head">ITEM #01</span></span><button type="button" class="win-x" aria-label="とじる">×</button></div>
+    <div class="win-body">
+      <div class="i-top">
+        <div class="i-photo"><img id="i-img" alt=""></div>
+        <div class="i-info">
+          <div>
+            <p class="mono i-name" id="i-name"></p>
+            <p class="mono i-meta" id="i-meta"></p>
+          </div>
+          <div>
+            <p class="mono i-label">PALETTE</p>
+            <div class="palette" id="i-palette"></div>
+          </div>
+        </div>
+      </div>
+      <div class="field">
+        <span class="mono">COLOR <em>この写真の色（あとから変えられます）</em></span>
+        <div class="i-colors" id="i-colors" role="radiogroup" aria-label="色タグ"></div>
+      </div>
+      <label class="field">
+        <span class="mono">MEMO <em>ひとこと</em></span>
+        <input type="text" id="i-memo" maxlength="120" autocomplete="off" placeholder="ひとことメモ">
+      </label>
+      <div class="i-actions">
+        <button type="button" class="btn mono" id="i-pick"></button>
+        <button type="button" class="btn mono" id="i-save">↓ SAVE PHOTO</button>
+        <button type="button" class="btn mono danger" id="i-del">DEL</button>
+      </div>
+      <p class="hint" id="i-pick-hint">★ BEST にすると、レシートのこの写真に丸印がつきます</p>
+    </div>
+  </dialog>
+
+  <div class="toast mono" id="toast" role="status" hidden></div>
+
+  <script src="app.js" type="module"></script>
+</body>
+</html>

@@ -32,25 +32,25 @@ const FILTERS = [
 // test: ど真ん中のその色 / near: その周りの「〜っぽい色」（近い色は NEAR_WEIGHT の重みで数える）
 const COLORS = [
   { id: 'red', label: '赤', en: 'RED', hex: '#e53935', test: (h, s, l) => s > 0.35 && l > 0.2 && l < 0.75 && (h >= 345 || h < 12), near: (h, s, l) => s > 0.2 && l > 0.1 && l < 0.85 && (h >= 330 || h < 22) }, // 朱色・えんじ・ワインレッド・ピンク寄りの赤
-  { id: 'orange', label: 'オレンジ', en: 'ORANGE', hex: '#fb8c00', test: (h, s, l) => s > 0.45 && l > 0.3 && l < 0.8 && h >= 12 && h < 40, near: (h, s, l) => s > 0.3 && l > 0.2 && l < 0.85 && h >= 5 && h < 50 }, // 朱色・山吹寄り
+  { id: 'orange', label: 'オレンジ', en: 'ORANGE', hex: '#fb8c00', test: (h, s, l) => s > 0.55 && l > 0.42 && l < 0.8 && h >= 12 && h < 40, near: (h, s, l) => s > 0.3 && l > 0.2 && l < 0.85 && h >= 5 && h < 50 }, // 朱色・山吹寄り
   { id: 'yellow', label: '黄', en: 'YELLOW', hex: '#fdd835', test: (h, s, l) => s > 0.4 && l > 0.3 && l < 0.88 && h >= 40 && h < 68, near: (h, s, l) => s > 0.28 && l > 0.25 && l < 0.92 && h >= 35 && h < 80 }, // 山吹・黄緑寄り・クリーム
   { id: 'green', label: '緑', en: 'GREEN', hex: '#43a047', test: (h, s, l) => s > 0.22 && l > 0.15 && l < 0.82 && h >= 68 && h < 165, near: (h, s, l) => s > 0.14 && l > 0.08 && l < 0.88 && h >= 58 && h < 180 }, // 黄緑・深緑・青緑
   { id: 'blue', label: '青', en: 'BLUE', hex: '#1e88e5', test: (h, s, l) => s > 0.3 && l > 0.15 && l < 0.85 && h >= 165 && h < 255, near: (h, s, l) => s > 0.16 && l > 0.08 && l < 0.9 && h >= 155 && h < 270 }, // 水色・紺・青紫寄り
-  { id: 'purple', label: '紫', en: 'PURPLE', hex: '#8e24aa', test: (h, s, l) => s > 0.22 && l > 0.15 && l < 0.8 && h >= 255 && h < 295, near: (h, s, l) => s > 0.14 && l > 0.08 && l < 0.85 && h >= 240 && h < 318 }, // 藤色・青紫・赤紫
+  { id: 'purple', label: '紫', en: 'PURPLE', hex: '#8e24aa', test: (h, s, l) => s > 0.22 && l > 0.15 && l < 0.88 && h >= 255 && h < 295, near: (h, s, l) => s > 0.14 && l > 0.08 && l < 0.85 && h >= 240 && h < 318 }, // 藤色・青紫・赤紫
   { id: 'pink', label: 'ピンク', en: 'PINK', hex: '#f06292', test: (h, s, l) => s > 0.3 && ((h >= 295 && h < 345 && l > 0.3) || ((h >= 345 || h < 12) && l >= 0.75 && l < 0.93)), near: (h, s, l) => s > 0.18 && l > 0.45 && (h >= 280 || h < 20) }, // 桜色・サーモン寄り・薄紫寄り
-  { id: 'brown', label: '茶', en: 'BROWN', hex: '#8d6e63', test: (h, s, l) => s > 0.2 && l > 0.1 && l < 0.45 && h >= 8 && h < 45, near: (h, s, l) => s > 0.12 && l > 0.06 && l < 0.55 && (h >= 350 || h < 55) }, // こげ茶・赤茶・ベージュ寄り
+  { id: 'brown', label: '茶', en: 'BROWN', hex: '#8d6e63', test: (h, s, l) => h >= 8 && h < 50 && ((s > 0.15 && s < 0.75 && l > 0.1 && l < 0.55) || (s > 0.15 && s < 0.55 && l >= 0.55 && l < 0.85)), near: (h, s, l) => s > 0.12 && l > 0.06 && l < 0.55 && (h >= 350 || h < 55) }, // こげ茶・赤茶・レンガ・キャメル・ベージュ
   { id: 'white', label: '白', en: 'WHITE', hex: '#f7f5f0', test: (h, s, l) => l > 0.85 && s < 0.35, near: (h, s, l) => l > 0.74 && s < 0.4 }, // 生成り・薄いグレー
   { id: 'black', label: '黒', en: 'BLACK', hex: '#222222', test: (h, s, l) => l < 0.14, near: (h, s, l) => l < 0.22 }, // こげ茶・紺に近い暗い色
   { id: 'mono', label: 'モノ', en: 'MONO', hex: '#9A9CA1', test: (h, s, l) => s < 0.1 && l > 0.1 && l < 0.92, near: (h, s, l) => s < 0.2 }, // 白・グレー・黒（無彩色）
 ];
-// 「今日のテーマカラー」に選べる6色。それ以外（オレンジ等）は昔のデータ表示用に残している
-const TARGET_IDS = ['red', 'brown', 'blue', 'green', 'yellow', 'mono'];
+// 「今日のテーマカラー」に選べる9色（虹の順＋茶・モノ）。白・黒は昔のデータ表示用に残している
+const TARGET_IDS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'brown', 'mono'];
 const TARGETS = TARGET_IDS.map((id) => COLORS.find((c) => c.id === id));
 const NEAR_WEIGHT = 0.6;
 const colorOf = (id) => COLORS.find((c) => c.id === id);
 // 写真に占める割合がこれ以上なら「発見！」（白黒は背景にも出やすいので厳しめ）
 const hitLine = (id) => (id === 'mono' ? 0.3 : id === 'white' || id === 'black' ? 0.2 : 0.08);
-// AUTO（色を決めない）：6色のうち、判定ラインに対していちばん強く出ている色に振り分ける
+// AUTO（色を決めない）：9色のうち、判定ラインに対していちばん強く出ている色に振り分ける
 function autoPick(a) {
   let best = TARGETS[0], bs = -1;
   for (const c of TARGETS) { const v = a.ratios[c.id].score / hitLine(c.id); if (v > bs) { bs = v; best = c; } }
@@ -433,7 +433,7 @@ function renderToday() {
   renderCamColors();
 }
 
-// 今日の色の選択肢（6色＋「決めない」）。決めない＝カメラでは AUTO（自動で振り分け）、OUTPUT では ALL（全部）
+// 今日の色の選択肢（9色＋「決めない」）。決めない＝カメラでは AUTO（自動で振り分け）、OUTPUT では ALL（全部）
 const colorItems = (auto) => [...TARGETS.map((c) => ({ id: c.id, en: c.en, dot: `<span class="dot" style="--c:${c.hex}"></span>` })),
   { id: null, en: auto ? 'AUTO' : 'ALL', dot: '<span class="dot multi"></span>' }];
 const curColorId = () => { const c = todayColor(); return c ? c.id : null; };

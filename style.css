@@ -84,11 +84,12 @@ button { font: inherit; }
 .dock-sub { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .deck { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: center; gap: 8px; }
 
-/* 今日の色（6色＋AUTO）：枠も文字もなし、色の丸だけを1列に。選択中は白リング（色名は上のステータスに出る） */
-.color-pills { display: flex; justify-content: space-between; align-items: center; max-width: 360px; width: 100%; margin: 0 auto; padding: 2px 4px; }
-.cpill { width: 40px; height: 40px; padding: 0; cursor: pointer; display: grid; place-items: center;
+/* 今日の色（9色＋AUTO）：枠も文字もなし、色の丸だけを1列に。選択中は白リング（色名は上のステータスに出る）
+   10個を均等割り（1個あたり最大40px）にして、横スクロールなしで全部見えるようにする */
+.color-pills { display: flex; justify-content: space-between; align-items: center; max-width: 400px; width: 100%; margin: 0 auto; padding: 2px 0; }
+.cpill { flex: 1 1 0; min-width: 0; max-width: 40px; height: 40px; padding: 0; cursor: pointer; display: grid; place-items: center;
   background: none; border: 0; border-radius: 50%; -webkit-tap-highlight-color: transparent; }
-.cpill .dot { width: 22px; height: 22px; box-shadow: none; transition: transform .15s ease, box-shadow .15s ease; }
+.cpill .dot { width: 20px; height: 20px; box-shadow: none; transition: transform .15s ease, box-shadow .15s ease; }
 .cpill[aria-checked="true"] .dot { transform: scale(1.12); box-shadow: 0 0 0 2px #0B0C0E, 0 0 0 4px #F0F2F5; }
 .cpill:focus-visible { outline: 1px dashed #8D929B; outline-offset: 0; }
 

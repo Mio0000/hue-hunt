@@ -1,5 +1,5 @@
 // アプリ本体だけキャッシュ（オフラインでも図鑑を見られるように）。
-const CACHE = 'sanpo-zukan-v23';
+const CACHE = 'sanpo-zukan-v25';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'share.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
@@ -16,7 +16,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' }) // ブラウザのHTTPキャッシュに古いCSS/JSが残っていても、必ずサーバーに確認する
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy));

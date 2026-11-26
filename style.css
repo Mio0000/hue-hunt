@@ -234,7 +234,7 @@ button { font: inherit; }
 .r-foot svg { width: 176px; height: 32px; }
 .r-foot .code { font-size: 8.5px; letter-spacing: .22em; color: #555; }
 .r-foot .thanks { font-size: 9.5px; font-weight: 600; letter-spacing: .14em; margin-top: 4px; }
-.paper.reprint { animation: printIn .46s cubic-bezier(.22, 1, .36, 1); }
+.sheet.reprint { animation: printIn .46s cubic-bezier(.22, 1, .36, 1); }
 #r-zig { fill: var(--paper); }
 /* 黒い紙（PAPER: BLACK） */
 .roll.black .paper { color: #ECECE8; background-color: #141518;
@@ -251,7 +251,7 @@ button { font: inherit; }
 .roll.black .r-row:active { background: rgba(255, 255, 255, .04); }
 .roll.black .r-printed { color: #141518; background: #ECECE8; }
 .roll.black .r-thumb { border-color: rgba(255, 255, 255, .2); }
-.paper.tearing { animation: tearOff .42s ease-in forwards; }
+.sheet.tearing { animation: tearOff .42s ease-in forwards; }
 @keyframes tearOff { 0% { transform: none; opacity: 1; } 45% { transform: translateY(14px) rotate(-1.2deg); } 100% { transform: translateY(44px) rotate(-2.4deg); opacity: .35; } }
 
 /* =========================================================
@@ -412,7 +412,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(2px); -w
   padding: 7px 14px; border-radius: 2px; box-shadow: 0 6px 16px rgba(0, 0, 0, .3); max-width: calc(100% - 32px); text-align: center; }
 
 @media (prefers-reduced-motion: reduce) {
-  .r-row.print, .screen.enter, .paper.tearing, .paper.reprint, .snap-toast.in, .drawer, .log-thumb.bump { animation: none; }
+  .r-row.print, .screen.enter, .sheet.tearing, .sheet.reprint, .snap-toast.in, .drawer, .log-thumb.bump { animation: none; }
   .fly { transition: none; }
 }
 

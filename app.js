@@ -1490,7 +1490,7 @@ $('o-save').onclick = async () => {
     else {
       // ちぎり演出（紙が下に落ちる）と画像生成を同時に → 紙はすぐ印字し直される（データは消えない）
       tick(420, 0.09, 0.06);
-      const p = $('r-paper');
+      const p = $('r-sheet'); // 紙本体とギザギザを一緒に動かす
       p.classList.remove('tearing'); void p.offsetWidth; p.classList.add('tearing');
       [blob] = await Promise.all([receiptBlob(list), wait(440)]);
       p.classList.remove('tearing');

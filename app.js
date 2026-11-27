@@ -16,16 +16,10 @@ const fontsReady = (document.fonts
   : Promise.resolve()
 ).catch(() => {});
 
+// 写真単体を保存するときのスタイル（2026-11-27〜：写真だけ／チェキの2種類。フィルターは撤去）
 const FRAMES = [
+  { id: 'photo', label: 'PHOTO' },
   { id: 'cheki', label: 'CHEKI' },
-  { id: 'retro', label: 'RETRO CAM' },
-];
-
-const FILTERS = [
-  { id: 'none', label: 'NONE' },
-  { id: 'retro', label: 'RETRO' },
-  { id: 'film', label: 'FILM' },
-  { id: 'mono', label: 'B&W' },
 ];
 
 // ワンカラー・ウォーク用の色（h:0-360, s,l:0-1）
@@ -123,56 +117,6 @@ function drawCover(ctx, img, x, y, size, zoom = 1) {
   const w = img.naturalWidth || img.videoWidth || img.width, h = img.naturalHeight || img.videoHeight || img.height;
   const side = Math.min(w, h) / Math.max(1, zoom);
   ctx.drawImage(img, (w - side) / 2, (h - side) / 2, side, side, x, y, size, size);
-}
-
-// 写真にフィルターをかけたキャンバスを返す
-function filteredPhoto(img, size, filter) {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const ctx = c.getContext('2d');
-  drawCover(ctx, img, 0, 0, size);
-  if (!filter || filter === 'none') return c;
-  const data = ctx.getImageData(0, 0, size, size);
-  const px = data.data;
-  const clamp = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
-  const curve = (v, k) => 255 / (1 + Math.exp(-k * (v / 255 - 0.5))); // S字カーブ
-  for (let i = 0; i < px.length; i += 4) {
-    let r = px[i], g = px[i + 1], b = px[i + 2];
-    const l = 0.299 * r + 0.587 * g + 0.114 * b;
-    if (filter === 'retro') {
-      // 色あせ＋セピア寄り＋黒浮き＋粒子
-      const sr = l * 1.07 + 18, sg = l * 0.95 + 8, sb = l * 0.78;
-      r = r * 0.45 + sr * 0.55; g = g * 0.45 + sg * 0.55; b = b * 0.45 + sb * 0.55;
-      r = r * 0.82 + 34; g = g * 0.82 + 28; b = b * 0.8 + 22;
-      const n = (Math.random() - 0.5) * 26;
-      r += n; g += n; b += n;
-    } else if (filter === 'film') {
-      // コントラスト強め・影は青緑、ハイライトは暖色・彩度ちょい上げ
-      const sat = 1.12;
-      r = l + (r - l) * sat; g = l + (g - l) * sat; b = l + (b - l) * sat;
-      const t = l / 255;
-      r += (t - 0.5) * 22; b -= (t - 0.5) * 26; g += (0.5 - t) * 6;
-      const n = (Math.random() - 0.5) * 12;
-      r += n; g += n; b += n;
-    } else if (filter === 'mono') {
-      const n = (Math.random() - 0.5) * 18;
-      r = g = b = l + n;
-    }
-    if (filter === 'film' || filter === 'mono') {
-      const k = filter === 'mono' ? 5.5 : 4.5;
-      const f = (v) => ((curve(clamp(v), k) - curve(0, k)) / (curve(255, k) - curve(0, k))) * 255;
-      r = f(r); g = f(g); b = f(b);
-    }
-    px[i] = clamp(r); px[i + 1] = clamp(g); px[i + 2] = clamp(b);
-  }
-  ctx.putImageData(data, 0, 0);
-  if (filter === 'retro') {
-    // 光漏れっぽいにじみ
-    const gl = ctx.createLinearGradient(0, 0, size, size * 0.4);
-    gl.addColorStop(0, 'rgba(255,120,40,0.28)'); gl.addColorStop(0.35, 'rgba(255,120,40,0)');
-    ctx.fillStyle = gl; ctx.fillRect(0, 0, size, size);
-  }
-  return c;
 }
 
 // 各色が写真の何割を占めるか（中央寄りの画素を重めに数える）
@@ -288,64 +232,38 @@ function wrapLines(ctx, text, maxW, maxLines) {
   return lines;
 }
 
-async function renderCard(entry, no, frame, filter) {
+async function renderCard(entry, no, frame) {
+  if (frame === 'photo') {
+    // 写真だけ（正方形・文字なし）。撮ったときの解像度のまま
+    const img = await loadImage(entry.image);
+    const size = Math.min(PHOTO_SIZE, img.naturalWidth || PHOTO_SIZE, img.naturalHeight || PHOTO_SIZE);
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    drawCover(c.getContext('2d'), img, 0, 0, size);
+    return toBlob(c, 'image/jpeg', 0.92);
+  }
   await fontsReady;
   const W = 1080, P = 64, S = W - P * 2, H = 1420;
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const ctx = c.getContext('2d');
-  const retro = frame === 'retro';
-  const col = retro
-    ? { bg: '#1e1c1a', ink: '#f3ede2', sub: '#a49a8b', accent: '#ff9a3c', line: '#3a3530' }
-    : { bg: '#fbf8f1', ink: '#2b2620', sub: '#8a7f70', accent: '#d9622b', line: '#e4dbc9' };
+  const col = { bg: '#fbf8f1', ink: '#2b2620', sub: '#8a7f70', accent: '#d9622b', line: '#e4dbc9' }; // チェキの台紙
 
   // 台紙
   ctx.fillStyle = col.bg;
   ctx.fillRect(0, 0, W, H);
-  if (retro) {
-    // カメラボディ風の細いライン
-    ctx.strokeStyle = col.line; ctx.lineWidth = 4;
-    ctx.strokeRect(20, 20, W - 40, H - 40);
-  } else {
-    // 紙の質感（うっすらノイズ）
-    for (let i = 0; i < 2500; i++) {
-      ctx.fillStyle = `rgba(120,100,70,${Math.random() * 0.05})`;
-      ctx.fillRect(Math.random() * W, Math.random() * H, 2, 2);
-    }
+  // 紙の質感（うっすらノイズ）
+  for (let i = 0; i < 2500; i++) {
+    ctx.fillStyle = `rgba(120,100,70,${Math.random() * 0.05})`;
+    ctx.fillRect(Math.random() * W, Math.random() * H, 2, 2);
   }
 
   // 写真
   const img = await loadImage(entry.image);
-  ctx.save();
-  if (retro) {
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(P, P, S, S, 18); else ctx.rect(P, P, S, S);
-    ctx.clip();
-  }
-  ctx.drawImage(filteredPhoto(img, S, filter), P, P);
-  if (retro) {
-    // 周辺減光
-    const g = ctx.createRadialGradient(W / 2, P + S / 2, S * 0.3, W / 2, P + S / 2, S * 0.75);
-    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.45)');
-    ctx.fillStyle = g; ctx.fillRect(P, P, S, S);
-    // 暖色かぶり
-    ctx.fillStyle = 'rgba(255,170,80,0.08)'; ctx.fillRect(P, P, S, S);
-  }
-  ctx.restore();
-  if (!retro) { ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.lineWidth = 2; ctx.strokeRect(P, P, S, S); }
+  drawCover(ctx, img, P, P, S);
+  ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.lineWidth = 2; ctx.strokeRect(P, P, S, S);
 
   const d = new Date(entry.createdAt);
-  // レトロ: 写真右下にオレンジの日付スタンプ
-  if (retro) {
-    const stamp = `'${String(d.getFullYear()).slice(2)} ${pad2(d.getMonth() + 1)} ${pad2(d.getDate())}`;
-    ctx.font = `bold 52px ${MONO}`;
-    ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
-    ctx.shadowColor = 'rgba(255,90,0,0.9)'; ctx.shadowBlur = 14;
-    ctx.fillStyle = '#ff8a1e';
-    ctx.fillText(stamp, P + S - 34, P + S - 34);
-    ctx.shadowBlur = 0;
-  }
-
   // テキスト部
   const x = P + 8, right = W - P - 8, maxW = right - x;
   let y = P + S + 78;
@@ -358,7 +276,7 @@ async function renderCard(entry, no, frame, filter) {
     const bx = x + ctx.measureText(noLabel(no)).width + 34, by = y - 16;
     ctx.beginPath(); ctx.arc(bx, by, 17, 0, Math.PI * 2);
     ctx.fillStyle = ec.hex; ctx.fill();
-    ctx.lineWidth = 3; ctx.strokeStyle = retro ? 'rgba(255,255,255,.35)' : 'rgba(0,0,0,.15)'; ctx.stroke();
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.15)'; ctx.stroke();
     ctx.fillStyle = col.sub;
     ctx.font = `bold 36px ${FONT}`;
     ctx.fillText(ec.label, bx + 30, y - 3);
@@ -993,8 +911,7 @@ $('sample-del').onclick = async () => {
 // ---------- 詳細（カード画像の表示・保存） ----------
 let current = null;
 let currentCard = null; // { blob, url }
-let frame = store.get('sanpo-frame') || 'cheki';
-let filter = store.get('sanpo-filter') || 'none';
+let frame = FRAMES.some((f) => f.id === store.get('sanpo-frame')) ? store.get('sanpo-frame') : 'photo'; // 旧 'retro' は写真だけに
 let renderSeq = 0;
 
 function renderFramePicker() {
@@ -1018,27 +935,6 @@ function renderFramePicker() {
   );
 }
 
-function renderFilterPicker() {
-  $('d-filters').replaceChildren(
-    ...FILTERS.map((f) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'chip';
-      b.textContent = f.label;
-      b.setAttribute('role', 'radio');
-      b.setAttribute('aria-checked', String(filter === f.id));
-      b.onclick = () => {
-        if (filter === f.id) return;
-        filter = f.id;
-        store.set('sanpo-filter', filter);
-        renderFilterPicker();
-        showCard();
-      };
-      return b;
-    })
-  );
-}
-
 function dropCard() {
   if (currentCard) URL.revokeObjectURL(currentCard.url);
   currentCard = null;
@@ -1050,7 +946,7 @@ async function showCard() {
   const e = current;
   $('d-save').disabled = true;
   try {
-    const blob = await renderCard(e, numberOf(e), frame, filter);
+    const blob = await renderCard(e, numberOf(e), frame);
     if (seq !== renderSeq || current !== e) return; // 途中でフレーム変更・閉じた
     dropCard();
     currentCard = { blob, url: URL.createObjectURL(blob) };
@@ -1068,7 +964,6 @@ function openDetail(e) {
   dropCard();
   $('d-card').removeAttribute('src');
   renderFramePicker();
-  renderFilterPicker();
   const ec = colorOf(e.color), mp = matchPct(e), hex = entryHex(e);
   $('d-head').textContent = `SAVE PHOTO // ITEM ${itemNo(numberOf(e))}`;
   $('d-dot').style.setProperty('--c', hex);

@@ -245,7 +245,8 @@ button { font: inherit; }
 .roll.black .paper { color: #ECECE8; background-color: #141518;
   background-image: linear-gradient(180deg, rgba(255, 255, 255, .06) 0, transparent 18px), radial-gradient(rgba(255, 255, 255, .04) .6px, transparent .6px); }
 .roll.black #r-zig { fill: #141518; }
-.roll.black { background: linear-gradient(180deg, #CDCFD4 0%, #B6B9BF 100%); }
+/* 黒い紙の後ろの明るい背景は画面（.rcpt）側に敷く。.roll に敷くと、溝の下半分とプリンター本体まで覆ってしまう */
+.rcpt.black-paper { background: linear-gradient(180deg, #CDCFD4 0%, #B6B9BF 100%); }
 .roll.black .paper { box-shadow: 0 12px 28px rgba(0, 0, 0, .3); }
 .roll.black .r-sub, .roll.black .r-day, .roll.black .r-l2, .roll.black .r-foot .code { color: #9A9CA1; }
 .roll.black .r-l3 { color: #D6D8DC; }

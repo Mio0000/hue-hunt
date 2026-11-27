@@ -795,6 +795,7 @@ function barcodeSvg(seed) {
 function renderReceipt(newId) {
   const c = todayColor(), list = logPool(), n = list.length;
   $('r-roll').classList.toggle('black', rcpt.paper === 'black');
+  $('view-receipt').classList.toggle('black-paper', rcpt.paper === 'black');
   $('r-qty').textContent = pad2(n);
   const walk = String(new Set(entries.map((e) => dayKey(e.createdAt))).size).padStart(3, '0');
   const matched = list.filter((e) => e.colorRatio != null);

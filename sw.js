@@ -1,5 +1,5 @@
 // アプリ本体だけキャッシュ（オフラインでも図鑑を見られるように）。
-const CACHE = 'sanpo-zukan-v28';
+const CACHE = 'sanpo-zukan-v29';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'share.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {

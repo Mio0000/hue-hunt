@@ -198,7 +198,11 @@ button { font: inherit; }
 .printer-row b { font-weight: 700; }
 .slit { height: 9px; border-radius: 999px; background: linear-gradient(180deg, #070708 0%, #1B1C20 100%);
   box-shadow: inset 0 2px 4px rgba(0, 0, 0, .95), 0 1px 0 rgba(255, 255, 255, .65); }
-.roll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px 24px; -webkit-overflow-scrolling: touch; }
+/* 紙は溝（.slit）の中から出てくる：紙の上端＝溝の真ん中。溝の上半分は紙より手前、下半分とその下のプリンター本体は紙の奥 */
+.roll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px 24px; -webkit-overflow-scrolling: touch;
+  position: relative; z-index: 3; margin-top: -15px; }
+.roll::before { content: ''; position: sticky; top: 0; z-index: 2; display: block; height: 16px; margin-bottom: -16px; pointer-events: none;
+  background: linear-gradient(180deg, rgba(0, 0, 0, .45) 0, rgba(0, 0, 0, .12) 6px, transparent 100%); } /* 溝から出たばかりの影 */
 .paper { padding: 16px 16px 18px; color: #141414; font-family: var(--mono);
   background-color: var(--paper);
   background-image: linear-gradient(180deg, rgba(0, 0, 0, .07) 0, transparent 18px), radial-gradient(rgba(0, 0, 0, .03) .6px, transparent .6px);

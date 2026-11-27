@@ -75,7 +75,7 @@ async function dbRun(mode, fn) {
 }
 const getAll = () => dbRun('readonly', (s) => s.getAll());
 // Safari の不具合対策：IndexedDB から読んだ Blob をそのまま put し直すと、元のファイルが消えて写真が壊れる（「?」になる）ことがある。
-// 保存し直す前に、写真をメモリ上の新しい Blob にコピーしてから書く（BEST・メモ・色の付け替え・位置情報の追記などすべて）
+// 保存し直す前に、写真をメモリ上の新しい Blob にコピーしてから書く（メモ・色の付け替え・位置情報の追記などすべて）
 async function putEntry(e) {
   if (e.image instanceof Blob) {
     try {
@@ -494,10 +494,6 @@ const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 // メモがなければ「RED FIND」のような名前（日時は別の列に出すので重ねない）
 const shortName = (e) => e.title || (colorOf(e.color) ? `${colorOf(e.color).en} FIND` : 'NO COLOR'); // 色なしの旧データは詳細で色を選び直せる
 const memoLine = (e) => (e.memo || '').split('\n')[0].trim();
-const penColor = (e) => (colorOf(e.color) || todayColor() || { hex: '#E03131' }).hex;
-// テーマカラーのペンで描く手描きの丸囲み（★ベストショット）
-const penSvg = (color) =>
-  `<svg class="pen" viewBox="0 0 110 110" aria-hidden="true"><path d="M18,22 C35,5 88,6 98,28 C108,52 100,92 74,101 C45,109 10,96 8,66 C6,40 16,18 38,14" fill="none" stroke="${color}" stroke-width="3.4" stroke-linecap="round" opacity=".92"/></svg>`;
 
 // 操作音（ごく小さいクリック。iOSは操作後にだけ鳴る）
 let audioCtx = null;
@@ -741,7 +737,6 @@ async function saveShot(file, { fly } = {}) {
     colorRatio: a.ratios[tc.id].score,
     hex: a.hexes[tc.id] || a.dominant,
     palette: a.palette,
-    picked: false,
   };
   try {
     await putEntry(entry);
@@ -835,7 +830,7 @@ function renderReceipt(newId) {
     const mp = matchPct(e), memo = memoLine(e), no = numberOf(e);
     rows += `
       <button type="button" class="r-row${e.id === newId ? ' print' : ''}" data-id="${e.id}">
-        <span class="r-thumb"><img src="${thumbUrl(e)}" alt="" loading="lazy">${e.picked ? penSvg(penColor(e)) : ''}</span>
+        <span class="r-thumb"><img src="${thumbUrl(e)}" alt="" loading="lazy"></span>
         <span class="r-body">
           <span class="r-l1"><span>${pad2(no)}. ${esc(shortName(e))}</span><span>${mp == null ? '--' : mp + '%'}</span></span>
           <span class="r-l2">TIME ${hhmm(e.createdAt)} · <span class="sq" style="--c:${entryHex(e)}"></span>${entryHex(e)}</span>
@@ -876,11 +871,6 @@ function scrollReceiptToEnd() {
 // 写真の詳細（ITEM #26）：色タグ・メモ・ベスト・保存・削除
 // =========================================================
 let inspecting = null;
-function renderPickBtn() {
-  const e = inspecting;
-  $('i-pick').textContent = e.picked ? '★ BEST' : '☆ BEST';
-  $('i-pick').classList.toggle('picked', !!e.picked);
-}
 function renderInspectInfo() {
   const e = inspecting, no = numberOf(e), ec = colorOf(e.color), mp = matchPct(e), hex = entryHex(e);
   $('i-head').textContent = `ITEM ${itemNo(no)}`;
@@ -903,7 +893,6 @@ function openInspect(e, { focusMemo } = {}) {
   $('i-img').src = thumbUrl(e);
   $('i-memo').value = e.memo || '';
   renderInspectInfo();
-  renderPickBtn();
   disarmInspectDel();
   const hex = entryHex(e), pal = e.palette || [hex, hex, hex];
   $('i-palette').innerHTML = pal.map((h) => `<div><i style="background:${h}"></i><span>${h}</span></div>`).join('');
@@ -946,15 +935,6 @@ $('inspect').addEventListener('close', async () => {
   if (screen === 'camera') startCam();
 });
 $('inspect').addEventListener('click', (ev) => { if (ev.target === $('inspect')) $('inspect').close(); });
-$('i-pick').onclick = async () => {
-  const e = inspecting;
-  e.picked = !e.picked;
-  tick(e.picked ? 1320 : 720, 0.025);
-  await putEntry(e).catch(console.error);
-  renderPickBtn();
-  renderAll();
-  toast(e.picked ? `★ BEST — ${itemNo(numberOf(e))} に丸印をつけました` : `${itemNo(numberOf(e))} の丸印を外しました`);
-};
 $('i-save').onclick = () => { const e = inspecting; $('inspect').close(); stopCam(); openDetail(e); };
 let iArm;
 function disarmInspectDel() { clearTimeout(iArm); $('i-del').classList.remove('armed'); $('i-del').textContent = 'DEL'; }
@@ -1171,8 +1151,6 @@ async function shareItems(list) {
     img: await loadEntryImage(e),
     // メモがあればメモ、なければ「RED FIND」（日時は別の列に出るので重ねない）
     name: e.title || memoLine(e) || shortName(e),
-    picked: !!e.picked,
-    pen: penColor(e),
     time: hhmm(e.createdAt),
     hex: entryHex(e),
     match: matchPct(e),
@@ -1735,7 +1713,6 @@ $('import-file').addEventListener('change', async (ev) => {
         colorRatio: Number.isFinite(+raw.colorRatio) && raw.colorRatio !== null ? +raw.colorRatio : null,
         hex: /^#[0-9A-Fa-f]{6}$/.test(raw.hex || '') ? raw.hex.toUpperCase() : null,
         palette: Array.isArray(raw.palette) ? raw.palette.filter((h) => /^#[0-9A-Fa-f]{6}$/.test(h)).slice(0, 3) : null,
-        picked: !!raw.picked,
       };
       await putEntry(entry);
       entries.push(entry);

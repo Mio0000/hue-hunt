@@ -26,7 +26,7 @@
 - **方針**：2画面（CAMERA / OUTPUT）だけ。頻繁に押すボタンはすべて画面下部（親指ゾーン）に集約し、上部はステータス表示と ≡（システムメニュー）だけ。下部は `env(safe-area-inset-bottom)` でホームバーを避ける（2026-11-22 に再構成）
 - **CAMERA（起動時の画面）**：上部＝`● RED · 04/09`＋≡。中央＝1:1ライブファインダー（3×3グリッド・レティクル・左下HEX・右下MATCH%・右上に半透明の FLIP）。下部上段＝色ピル（RED / ORANGE / YELLOW / GREEN / BLUE / PURPLE / PINK / BROWN / MONO / AUTO。2026-11-26に6色→9色、丸だけを1列に均等割り）。AUTO は撮った写真をいちばん近い色に自動で振り分ける（色なしの写真は作らない）。下段＝左：OUTPUTへの入口（選択色の最新写真＋その色の枚数、0枚なら空枠＋0、AUTOなら `ALL 25`）／中央：SNAP／右：ALBUM。撮影後はドック上に数秒 `#HEX · MATCH XX%`（タップでメモ）
 - **OUTPUT（一覧 兼 書き出し）**：サムネイルから直接開く（前回のタブを記憶）。上部＝`RED · 09 FINDS` とサイズ表示だけ。RECEIPT：感熱紙レシート（行タップで詳細）。GRID：PURE GRID のライブプレビュー（2回タップで入れ替え、選択中は DETAIL / DEL、長押しで詳細）。下部上段＝設定バー（COLOR〔ALL はマルチカラーのアイコン〕、RECEIPT：RATIO・PAPER 白/黒、GRID：PRESET・RATIO・CUSTOM ▾〔GRID / GAP / MARGIN / BG / EMPTY のパネル〕）、下段＝CAMERA ｜ RECEIPT/GRID ｜ ↓ SAVE。SAVE は必ずプレビュー確認モーダル（RECEIPTはちぎり演出のあと）を開き、比率・サイズ・収録枚数を表示して「画像を保存 / シェア」「閉じる」
-- **詳細（ITEM #26）**：色タグの付け替え（9色。MATCH%・HEXも再計算）、MEMO、☆ BEST（レシートに丸印）、↓ SAVE PHOTO（カード画像の保存）、DEL
+- **詳細（ITEM #26）**：色タグの付け替え（9色。MATCH%・HEXも再計算）、MEMO、↓ SAVE PHOTO（BEST＝丸印機能は2026-11-27に撤去）（カード画像の保存）、DEL
 - **≡ SYSTEM**：BACKUP（JSON書き出し・読み込み）／MAP（サンプル追加機能は2026-11-27に撤去。昔のサンプルが残っている端末でだけ CLEAR SAMPLES が出る）
 - 色判定（メイン色＋近い色の割合）とJSON入出力は以前のまま。描画は `share.js`（レシート・コンタクトシート・PURE GRID）
 - フォント：IBM Plex Mono / Instrument Serif / Inter / Noto Sans JP（Google Fonts。オフライン時は端末のフォント）

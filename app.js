@@ -90,10 +90,10 @@ async function loadImage(blob) {
   }
 }
 
-// 中央を1:1で切り抜いて描く（object-fit: cover と同じ）
-function drawCover(ctx, img, x, y, size) {
+// 中央を1:1で切り抜いて描く（object-fit: cover と同じ）。zoom > 1 ならさらに中央を切り抜く（デジタルズーム）
+function drawCover(ctx, img, x, y, size, zoom = 1) {
   const w = img.naturalWidth || img.videoWidth || img.width, h = img.naturalHeight || img.videoHeight || img.height;
-  const side = Math.min(w, h);
+  const side = Math.min(w, h) / Math.max(1, zoom);
   ctx.drawImage(img, (w - side) / 2, (h - side) / 2, side, side, x, y, size, size);
 }
 
@@ -148,12 +148,12 @@ function filteredPhoto(img, size, filter) {
 }
 
 // 各色が写真の何割を占めるか（中央寄りの画素を重めに数える）
-function analyzeColors(img) {
+function analyzeColors(img, zoom = 1) {
   const N = 64;
   const c = document.createElement('canvas');
   c.width = c.height = N;
   const ctx = c.getContext('2d', { willReadFrequently: true });
-  drawCover(ctx, img, 0, 0, N);
+  drawCover(ctx, img, 0, 0, N, zoom);
   const px = ctx.getImageData(0, 0, N, N).data;
   const core = Object.fromEntries(COLORS.map((k) => [k.id, 0]));
   const near = Object.fromEntries(COLORS.map((k) => [k.id, 0]));
@@ -575,6 +575,7 @@ async function startCam() {
     if (screen !== 'camera' || document.hidden) { stream.getTracks().forEach((t) => t.stop()); return; }
     camStream = stream;
     camVideo.srcObject = stream;
+    setupZoom(stream.getVideoTracks()[0]);
     const st = stream.getVideoTracks()[0].getSettings ? stream.getVideoTracks()[0].getSettings() : {};
     $('cam-finder').classList.toggle('mirror', st.facingMode === 'user' || camFacing === 'user');
     try { await camVideo.play(); } catch {}
@@ -588,7 +589,7 @@ async function startCam() {
 // 4回/秒、映像の色を解析：左下にHEX、右下に今日の色とのMATCH
 function updateLive() {
   if (camVideo.readyState < 2 || !camVideo.videoWidth) return;
-  const a = analyzeColors(camVideo);
+  const a = analyzeColors(camVideo, digitalZoom());
   const tc = todayColor();
   if (tc) {
     const r = a.ratios[tc.id], pct = Math.round(r.score * 100), hit = r.score >= hitLine(tc.id);
@@ -607,7 +608,58 @@ function updateLive() {
   }
 }
 
-$('cam-flip').onclick = () => { tick(900); camFacing = camFacing === 'environment' ? 'user' : 'environment'; stopCam(); startCam(); };
+$('cam-flip').onclick = () => { tick(900); camFacing = camFacing === 'environment' ? 'user' : 'environment'; camZoom = 1; stopCam(); startCam(); };
+
+// ---------- ピンチでズーム ----------
+// カメラ側のズーム（Android Chrome など、track の zoom に対応している端末）があればそれを使い、
+// なければ映像の中央を切り抜くデジタルズーム（iPhone Safari など）。表示・色判定・保存はどちらでも同じ範囲になる
+const DIGITAL_MAX = 4;
+let camZoom = 1, hwZoom = null, zoomQueued = false;
+const digitalZoom = () => (hwZoom ? 1 : camZoom);
+function setupZoom(track) {
+  hwZoom = null;
+  try {
+    const cap = track && track.getCapabilities ? track.getCapabilities() : null;
+    if (cap && cap.zoom && cap.zoom.max > 1) hwZoom = { track, min: Math.max(1, cap.zoom.min || 1), max: Math.min(cap.zoom.max, 10) };
+  } catch {}
+  setZoom(camZoom, true);
+}
+function setZoom(z, force) {
+  const max = hwZoom ? hwZoom.max : DIGITAL_MAX;
+  z = Math.min(max, Math.max(1, z));
+  if (!force && Math.abs(z - camZoom) < 0.01) return;
+  camZoom = z;
+  camVideo.style.setProperty('--zoom', digitalZoom());
+  const badge = $('cam-zoom');
+  badge.textContent = `${camZoom.toFixed(1)}×`;
+  badge.hidden = camZoom < 1.05;
+  if (hwZoom && !zoomQueued) {
+    zoomQueued = true; // applyConstraints は重いので1フレームに1回だけ
+    requestAnimationFrame(() => {
+      zoomQueued = false;
+      if (hwZoom) hwZoom.track.applyConstraints({ advanced: [{ zoom: Math.max(hwZoom.min, camZoom) }] }).catch(() => {});
+    });
+  }
+}
+(() => {
+  const f = $('cam-finder'), pts = new Map();
+  let start = null; // { dist, zoom }
+  const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  f.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2) start = { dist: dist(), zoom: camZoom };
+  });
+  f.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && start && start.dist > 10) setZoom(start.zoom * (dist() / start.dist));
+  });
+  const end = (e) => { pts.delete(e.pointerId); if (pts.size < 2) start = null; };
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => f.addEventListener(t, end));
+  f.addEventListener('gesturestart', (e) => e.preventDefault()); // iOS Safari のページ拡大を止める
+  $('cam-zoom').onclick = () => { tick(900); setZoom(1); };
+})();
 $('cam-retry').onclick = () => { stopCam(); startCam(); };
 
 $('cam-snap').onclick = async () => {
@@ -623,7 +675,7 @@ $('cam-snap').onclick = async () => {
   c.width = c.height = size;
   const ctx = c.getContext('2d');
   if ($('cam-finder').classList.contains('mirror')) { ctx.translate(size, 0); ctx.scale(-1, 1); } // 見たままの向きで保存
-  drawCover(ctx, camVideo, 0, 0, size);
+  drawCover(ctx, camVideo, 0, 0, size, digitalZoom());
   const blob = await toBlob(c, 'image/jpeg', 0.92);
   await saveShot(blob, { fly: true });
 };

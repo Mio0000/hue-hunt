@@ -74,7 +74,19 @@ async function dbRun(mode, fn) {
   });
 }
 const getAll = () => dbRun('readonly', (s) => s.getAll());
-const putEntry = (e) => dbRun('readwrite', (s) => s.put(e));
+// Safari の不具合対策：IndexedDB から読んだ Blob をそのまま put し直すと、元のファイルが消えて写真が壊れる（「?」になる）ことがある。
+// 保存し直す前に、写真をメモリ上の新しい Blob にコピーしてから書く（BEST・メモ・色の付け替え・位置情報の追記などすべて）
+async function putEntry(e) {
+  if (e.image instanceof Blob) {
+    try {
+      const fresh = new Blob([await e.image.arrayBuffer()], { type: e.image.type || 'image/jpeg' });
+      e.image = fresh;
+      const old = thumbUrls.get(e.id); // サムネも新しい Blob から作り直す
+      if (old) { URL.revokeObjectURL(old); thumbUrls.delete(e.id); }
+    } catch (err) { console.warn('写真を読めないまま保存します', err); }
+  }
+  return dbRun('readwrite', (s) => s.put(e));
+}
 const deleteEntry = (id) => dbRun('readwrite', (s) => s.delete(id));
 
 // ---------- 画像 ----------
@@ -88,6 +100,22 @@ async function loadImage(blob) {
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+// 読み込めない写真（壊れた Blob）は、まとめ画像を止めないようにグレーの「?」タイルで代用する
+const brokenTile = (() => {
+  let c = null;
+  return () => {
+    if (c) return c;
+    c = document.createElement('canvas'); c.width = c.height = 360;
+    const x = c.getContext('2d');
+    x.fillStyle = '#3A3C42'; x.fillRect(0, 0, 360, 360);
+    x.fillStyle = '#9A9CA1'; x.font = '600 120px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('?', 180, 186);
+    return c;
+  };
+})();
+async function loadEntryImage(e) {
+  try { return await loadImage(e.image); } catch (err) { console.warn('写真を読み込めません', e.id, err); return brokenTile(); }
 }
 
 // 中央を1:1で切り抜いて描く（object-fit: cover と同じ）。zoom > 1 ならさらに中央を切り抜く（デジタルズーム）
@@ -1140,7 +1168,7 @@ const stripTags = (h) => h.replace(/<[^>]*>/g, '').trim();
 // RECEIPT 書き出し用に写真と情報をそろえる
 async function shareItems(list) {
   return Promise.all(list.map(async (e) => ({
-    img: await loadImage(e.image),
+    img: await loadEntryImage(e),
     // メモがあればメモ、なければ「RED FIND」（日時は別の列に出るので重ねない）
     name: e.title || memoLine(e) || shortName(e),
     picked: !!e.picked,
@@ -1196,7 +1224,7 @@ const pureTheme = () => { const c = todayColor(); return c ? calmHex(c.hex) : '#
 async function renderPure(canvas) {
   const { list, C, R, total } = pureSelection();
   const imgs = await Promise.all(list.map(async (e) => {
-    if (!pureImgs.has(e.id)) pureImgs.set(e.id, await loadImage(e.image));
+    if (!pureImgs.has(e.id)) pureImgs.set(e.id, await loadEntryImage(e));
     return pureImgs.get(e.id);
   }));
   let bg;
@@ -1506,6 +1534,7 @@ $('o-save').onclick = async () => {
     toast('画像を作れませんでした');
   } finally {
     saving = false;
+    $('r-sheet').classList.remove('tearing'); // 失敗しても紙を傾いたまま残さない
   }
 };
 let svUrl = null, svFile = null;

@@ -282,6 +282,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .5); backdrop-filter: blur(2px); -w
 .sys-list > * { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 46px; padding: 0 12px; cursor: pointer;
   font-size: 11px; font-weight: 600; letter-spacing: .08em; text-align: left; color: var(--ink); background: var(--field); border: 0; }
 .sys-list > * + * { border-top: 1px solid var(--line); }
+.sys-list > [hidden] { display: none; }
 .sys-list em { font-style: normal; font-family: var(--sans); font-weight: 400; font-size: 11px; color: var(--sub); letter-spacing: 0; }
 .sys-list > *:active { background: var(--panel); }
 

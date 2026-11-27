@@ -952,7 +952,7 @@ async function removeEntry(target) {
 }
 
 // =========================================================
-// システムメニュー（SYSTEM.CFG）：JSON入出力・地図・サンプルデータ
+// システムメニュー（SYSTEM.CFG）：JSON入出力・地図（＋残っているサンプルの削除）
 // =========================================================
 document.querySelectorAll('[data-sys]').forEach((b) => {
   b.onclick = () => {
@@ -960,64 +960,14 @@ document.querySelectorAll('[data-sys]').forEach((b) => {
     closeDrawer();
     const samples = entries.filter((e) => e.sample).length;
     $('sys-stat').textContent = `STORED: ${String(entries.length).padStart(3, '0')} PHOTOS${samples ? ` · SAMPLE ${pad2(samples)}` : ''}`;
-    $('sample-del').disabled = !samples;
+    $('sample-del').hidden = !samples;
     $('sys-dialog').showModal();
   };
 });
 document.querySelectorAll('.sys-list > *').forEach((n) => n.addEventListener('click', () => $('sys-dialog').close(), true));
 $('sys-dialog').addEventListener('click', (ev) => { if (ev.target === $('sys-dialog')) $('sys-dialog').close(); });
 
-// サンプルデータ：今日の色（なければ赤）の写真っぽい絵を9枚つくって追加（sample印つき・まとめて削除できる）
-async function makeSample(i, color) {
-  const S = 720, c = document.createElement('canvas');
-  c.width = c.height = S;
-  const x = c.getContext('2d');
-  const base = parseInt(color.hex.slice(1), 16);
-  const [r, g, b] = [base >> 16, (base >> 8) & 255, base & 255];
-  const shade = (k) => `rgb(${Math.round(r * k)},${Math.round(g * k)},${Math.round(b * k)})`;
-  const bgs = [['#D4CFC7', '#8F8B84'], ['#C8D3DF', '#7B8996'], ['#363940', '#1A1B1F'], ['#EAE6DF', '#D1CBC2'], ['#E4E7EC', '#AEB2BA']];
-  const [b0, b1] = bgs[i % bgs.length];
-  const gr = x.createLinearGradient(0, 0, S, S); gr.addColorStop(0, b0); gr.addColorStop(1, b1);
-  x.fillStyle = gr; x.fillRect(0, 0, S, S);
-  x.fillStyle = 'rgba(0,0,0,.22)';
-  x.beginPath(); x.moveTo(0, S * 0.6); x.lineTo(S, S * 0.2); x.lineTo(S, S); x.lineTo(0, S); x.fill();
-  const body = x.createLinearGradient(S * 0.25, 0, S * 0.75, 0);
-  body.addColorStop(0, shade(1.18)); body.addColorStop(0.4, shade(1)); body.addColorStop(1, shade(0.55));
-  x.fillStyle = body;
-  const k = i % 5;
-  x.beginPath();
-  if (k === 0) x.rect(S * 0.3, S * 0.18, S * 0.4, S * 0.6);                       // ポスト
-  else if (k === 1) x.arc(S * 0.5, S * 0.5, S * 0.26, 0, Math.PI * 2);           // 花・標識
-  else if (k === 2) { x.moveTo(S * 0.47, S * 0.18); x.lineTo(S * 0.53, S * 0.18); x.lineTo(S * 0.68, S * 0.78); x.lineTo(S * 0.32, S * 0.78); } // コーン
-  else if (k === 3) { for (let j = 0; j < 4; j++) x.rect(S * 0.12, S * (0.16 + j * 0.18), S * 0.76, S * 0.1); } // シャッター
-  else x.rect(S * 0.38, S * 0.2, S * 0.24, S * 0.62);                              // 車止め
-  x.fill();
-  x.fillStyle = 'rgba(255,255,255,.18)';
-  x.fillRect(S * 0.36, S * 0.24, S * 0.04, S * 0.4);
-  // 粒子
-  for (let j = 0; j < 1800; j++) { x.fillStyle = `rgba(0,0,0,${Math.random() * 0.08})`; x.fillRect(Math.random() * S, Math.random() * S, 2, 2); }
-  return toBlob(c, 'image/jpeg', 0.9);
-}
-$('sample-add').onclick = async () => {
-  const color = todayColor() || colorOf('red');
-  const memos = ['駅前の古いポスト', '公園の隅の花', '工事中のコーン', '閉まったシャッター', '川沿いの車止め', '路地裏の看板', '自販機の光', '雨上がりの傘', 'カフェの椅子'];
-  const now = Date.now();
-  for (let i = 0; i < 9; i++) {
-    const blob = await makeSample(i, color);
-    const a = analyzeColors(await loadImage(blob));
-    const e = {
-      id: newId(), createdAt: now - (9 - i) * 7 * 60000, image: blob, title: '', memo: memos[i], location: null,
-      color: color.id, colorRatio: a.ratios[color.id].score, hex: a.hexes[color.id] || a.dominant, palette: a.palette,
-      picked: i === 4, sample: true,
-    };
-    await putEntry(e);
-    entries.push(e);
-  }
-  entries.sort((p, q) => p.createdAt - q.createdAt);
-  renderAll();
-  renderLogThumb(true);
-  toast(`SAMPLE ×9（${color.en}）を追加しました`);
-};
+// サンプルデータ：追加機能は友達テスト前に撤去（2026-11-27）。昔追加したサンプルが残っている端末でだけ「CLEAR SAMPLES」を出す
 $('sample-del').onclick = async () => {
   const del = entries.filter((e) => e.sample);
   for (const e of del) {

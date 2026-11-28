@@ -239,11 +239,18 @@ button { font: inherit; }
 .r-foot .code { font-size: 8.5px; letter-spacing: .22em; color: #555; }
 .r-foot .thanks { font-size: 9.5px; font-weight: 600; letter-spacing: .14em; margin-top: 4px; }
 .sheet.reprint { animation: printIn .46s cubic-bezier(.22, 1, .36, 1); }
-#r-zig { fill: var(--paper); }
+/* 1日1枚：日ごとのレシートを縦に並べる。2枚目からは上端もちぎれたギザギザ */
+.zigzag path { fill: var(--paper); }
+.zigzag.top { transform: scaleY(-1); filter: none; margin-bottom: -1px; }
+.sheet + .sheet { margin-top: 26px; }
+/* 上端の影（溝から出てくる表現）は一番上の紙だけ。ちぎった紙は上のギザギザと同じ色で始める */
+.zigzag.top + .paper { background-image: radial-gradient(rgba(0, 0, 0, .03) .6px, transparent .6px); background-size: 5px 5px; }
+.roll.black .zigzag.top + .paper { background-image: radial-gradient(rgba(255, 255, 255, .04) .6px, transparent .6px); }
+.r-date { margin-top: 6px; font-size: 15px; font-weight: 700; letter-spacing: .06em; }
 /* 黒い紙（PAPER: BLACK） */
 .roll.black .paper { color: #ECECE8; background-color: #141518;
   background-image: linear-gradient(180deg, rgba(255, 255, 255, .06) 0, transparent 18px), radial-gradient(rgba(255, 255, 255, .04) .6px, transparent .6px); }
-.roll.black #r-zig { fill: #141518; }
+.roll.black .zigzag path { fill: #141518; }
 /* 黒い紙の後ろの明るい背景は画面（.rcpt）側に敷く。.roll に敷くと、溝の下半分とプリンター本体まで覆ってしまう */
 .rcpt.black-paper { background: linear-gradient(180deg, #CDCFD4 0%, #B6B9BF 100%); }
 .roll.black .paper { box-shadow: 0 12px 28px rgba(0, 0, 0, .3); }

@@ -83,12 +83,8 @@
           <div class="printer-row"><span>HUE HUNT PRINTER</span><span class="lcd-status"><span class="led"></span>QTY: <b id="r-qty">00</b></span></div>
           <div class="slit"></div>
         </div>
-        <div class="roll" id="r-roll">
-          <div class="sheet" id="r-sheet">
-            <div class="paper" id="r-paper"></div>
-            <svg class="zigzag" viewBox="0 0 320 10" preserveAspectRatio="none" aria-hidden="true"><path id="r-zig"/></svg>
-          </div>
-        </div>
+        <!-- 1日1枚のレシートを、新しい日を上にして並べる（中身は app.js が作る） -->
+        <div class="roll" id="r-roll"></div>
       </section>
 
       <!-- PURE GRID（文字・装飾なしのライブプレビュー：2回タップで入れ替え・長押しで詳細） -->

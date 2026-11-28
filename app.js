@@ -4,6 +4,8 @@
 import { MONO, ymd, drawReceipt, drawPureGrid, autoTint, calmHex } from './share.js';
 
 const PHOTO_SIZE = 1080; // 保存する正方形写真の一辺(px)
+const ZIG = (() => { const pts = []; for (let x = 0; x <= 320; x += 10) pts.push(`${x},${x % 20 === 0 ? 0 : 10}`); return `M0,0 L${pts.join(' L')} L320,0 Z`; })(); // レシート下端のギザギザ
+const THUMB_SIZE = 256; // 一覧・地図などで使う小さい写真の一辺(px)。枚数が増えても軽く保つ
 const FONT = '"Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif';
 // Webフォント（IBM Plex Mono / Instrument Serif）を読み込んでからCanvasに描く
 const fontsReady = (document.fonts
@@ -75,6 +77,7 @@ async function putEntry(e) {
     try {
       const fresh = new Blob([await e.image.arrayBuffer()], { type: e.image.type || 'image/jpeg' });
       e.image = fresh;
+      if (e.thumb instanceof Blob) e.thumb = new Blob([await e.thumb.arrayBuffer()], { type: e.thumb.type || 'image/jpeg' });
       const old = thumbUrls.get(e.id); // サムネも新しい Blob から作り直す
       if (old) { URL.revokeObjectURL(old); thumbUrls.delete(e.id); }
     } catch (err) { console.warn('写真を読めないまま保存します', err); }
@@ -182,7 +185,17 @@ const toHex = (r, g, b) => '#' + [r, g, b].map((v) => Math.round(v).toString(16)
 
 const toBlob = (canvas, type = 'image/jpeg', q = 0.9) => new Promise((r) => canvas.toBlob(r, type, q));
 
-// 撮った写真 → 正方形JPEG
+// 正方形の写真（または画像）→ 一覧用の小さいJPEG
+function makeThumb(src) {
+  const c = document.createElement('canvas');
+  c.width = c.height = THUMB_SIZE;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  drawCover(ctx, src, 0, 0, THUMB_SIZE);
+  return toBlob(c, 'image/jpeg', 0.82);
+}
+
+// 撮った写真 → 正方形JPEG（＋サムネ）
 async function squareCrop(file) {
   const img = await loadImage(file);
   const analysis = analyzeColors(img);
@@ -190,7 +203,7 @@ async function squareCrop(file) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   drawCover(c.getContext('2d'), img, 0, 0, size);
-  return { blob: await toBlob(c, 'image/jpeg', 0.88), ...analysis };
+  return { blob: await toBlob(c, 'image/jpeg', 0.88), thumb: await makeThumb(c), ...analysis };
 }
 
 // 表示名：昔のデータや読み込んだデータのタイトル → メモの1行目 → 撮影日時
@@ -350,9 +363,17 @@ const hhmm = (t) => { const d = new Date(t); return `${pad2(d.getHours())}:${pad
 const NEUTRAL = '#8E939C';
 const entryHex = (e) => e.hex || (colorOf(e.color) ? colorOf(e.color).hex : NEUTRAL);
 
+// 小さい表示（レシートの行・地図のピン・左下のサムネ）は一覧用の小さい写真を使う。無い古いデータは元写真で代用
 function thumbUrl(entry) {
-  if (!thumbUrls.has(entry.id)) thumbUrls.set(entry.id, URL.createObjectURL(entry.image));
+  if (!thumbUrls.has(entry.id)) thumbUrls.set(entry.id, URL.createObjectURL(entry.thumb instanceof Blob ? entry.thumb : entry.image));
   return thumbUrls.get(entry.id);
+}
+// 大きい表示（写真の詳細・撮影直後のアニメーション）は元写真。1枚ずつ作って使い終わったら捨てる
+let bigUrl = null;
+function photoUrl(entry) {
+  if (bigUrl) URL.revokeObjectURL(bigUrl);
+  bigUrl = URL.createObjectURL(entry.image);
+  return bigUrl;
 }
 
 // ---------- 今日の色（ワンカラー・ウォーク） ----------
@@ -433,6 +454,21 @@ function tick(freq = 980, dur = 0.02, vol = 0.04) {
 
 // LOG（レシート）は今日の色で絞り込む（ALLなら全部）。番号は図鑑全体の通し番号のまま
 const logPool = () => { const c = todayColor(); return c ? entries.filter((e) => e.color === c.id) : entries; };
+// ---------- 日付（RECEIPT は1日1枚。GRID は 選んだ日 / ALL を切り替え） ----------
+let selDay = null; // null＝いちばん新しい日（今日撮っていれば今日）
+const allDays = () => [...new Set(entries.map((e) => dayKey(e.createdAt)))].sort(); // 写真のある日（古い順）
+const poolDays = () => [...new Set(logPool().map((e) => dayKey(e.createdAt)))].sort(); // 今の色で写真のある日
+function curDay() {
+  const ds = poolDays();
+  if (selDay && ds.includes(selDay)) return selDay;
+  return ds.length ? ds[ds.length - 1] : dayKey();
+}
+const dayTs = (k) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d, 12).getTime(); };
+const dayLabel = (k) => (k === dayKey() ? 'TODAY' : ymd(dayTs(k)).slice(5).replace('.', '/'));
+const dayPool = () => { const k = curDay(); return logPool().filter((e) => dayKey(e.createdAt) === k); };
+const walkNo = (k = curDay()) => { const ds = allDays(), i = ds.indexOf(k); return i < 0 ? ds.length + 1 : i + 1; }; // その日が何日目の散歩か
+const gridPool = () => (pure.range === 'day' ? dayPool() : logPool());
+const outPool = () => (outTab === 'receipt' ? dayPool() : gridPool());
 
 // ---------- 画面切り替え：CAMERA ⇄ OUTPUT ----------
 let screen = 'camera';
@@ -444,7 +480,7 @@ function showScreen(s) {
   if (s === 'camera') { closeDrawer(); pureImgs.clear(); startCam(); }
   else { stopCam(); hideSnapToast(); renderOut(); scrollReceiptToEnd(); }
 }
-$('log-btn').onclick = () => { tick(980); outTab = 'grid'; swapSel = null; showScreen('out'); };
+$('log-btn').onclick = () => { tick(980); selDay = null; outTab = 'grid'; swapSel = null; showScreen('out'); };
 $('o-camera').onclick = () => { tick(1320, 0.025); showScreen('camera'); };
 // 別アプリに切り替えたらカメラを止め、戻ったら再開
 document.addEventListener('visibilitychange', () => {
@@ -648,6 +684,7 @@ async function saveShot(file, { fly } = {}) {
     id: newId(),
     createdAt: Date.now(),
     image: a.blob,
+    thumb: a.thumb,
     title: '',
     memo: '',
     location: null,
@@ -664,6 +701,7 @@ async function saveShot(file, { fly } = {}) {
     return;
   }
   entries.push(entry);
+  selDay = null;
   if (fly) await flyToThumb(entry);
   renderAll(entry.id);
   renderLogThumb(true);
@@ -677,7 +715,7 @@ function flyToThumb(entry) {
     const from = $('cam-finder').getBoundingClientRect(), to = $('log-thumb').getBoundingClientRect();
     if (!from.width || !to.width || matchMedia('(prefers-reduced-motion: reduce)').matches) { resolve(); return; }
     const img = el('img', 'fly');
-    img.src = thumbUrl(entry);
+    img.src = photoUrl(entry);
     Object.assign(img.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px` });
     document.body.append(img);
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -733,20 +771,15 @@ function barcodeSvg(seed) {
   }
   return `<svg viewBox="0 0 ${x + 4} 32" aria-hidden="true">${rects}</svg>`;
 }
-function renderReceipt(newId) {
-  const c = todayColor(), list = logPool(), n = list.length;
-  $('r-roll').classList.toggle('black', rcpt.paper === 'black');
-  $('view-receipt').classList.toggle('black-paper', rcpt.paper === 'black');
-  $('r-qty').textContent = pad2(n);
-  const walk = String(new Set(entries.map((e) => dayKey(e.createdAt))).size).padStart(3, '0');
+// 1日分のレシート1枚（HTML）
+function receiptSheet(k, list, newId, top) {
+  const c = todayColor(), n = list.length, kt = dayTs(k);
+  const walk = String(walkNo(k)).padStart(3, '0');
   const matched = list.filter((e) => e.colorRatio != null);
   const avg = matched.length ? Math.round(matched.reduce((a, e) => a + e.colorRatio * 100, 0) / matched.length) : null;
-  let rows = '', day = '';
-  list.forEach((e) => {
-    const d = ymd(e.createdAt);
-    if (d !== day) { day = d; rows += `<div class="r-day">--- ${d} ---</div>`; }
+  const rows = list.map((e) => {
     const mp = matchPct(e), memo = memoLine(e), no = numberOf(e);
-    rows += `
+    return `
       <button type="button" class="r-row${e.id === newId ? ' print' : ''}" data-id="${e.id}">
         <span class="r-thumb"><img src="${thumbUrl(e)}" alt="" loading="lazy"></span>
         <span class="r-body">
@@ -755,36 +788,69 @@ function renderReceipt(newId) {
           <span class="r-l3${memo ? '' : ' ph'}">${memo ? esc(memo) : 'タップしてメモを入力…'}</span>
         </span>
       </button>`;
-  });
-  $('r-paper').innerHTML = `
-    <div class="r-head">
-      <div class="r-title">*** COLOR HUNTING RECEIPT ***</div>
-      <div class="r-sub">WALK #${walk} &nbsp; DATE: ${ymd(Date.now())}</div>
-      <div class="r-target"><span>TARGET COLOR:</span>${c ? `<span class="sq"></span><span>${c.en} (${c.label})</span>` : '<span>ALL COLORS</span>'}</div>
-    </div>
-    ${newId && list.some((e) => e.id === newId) ? '<div class="r-printed">● PRINTED NEW FIND TO ROLL</div>' : ''}
-    ${rows || `<div class="r-empty">NO ITEMS PRINTED YET<br>${c ? `${c.en} はまだ0枚` : 'SNAP で撮ると印字されます'}</div>`}
-    <div class="r-totals">
-      <div><span>SUBTOTAL FINDS</span><b>${pad2(n)} PCS</b></div>
-      ${c ? `<div><span>TODAY ${c.en}</span><b>${pad2(todayHits(c))} PCS</b></div>` : ''}
-      <div><span>AVG COLOR MATCH</span><b>${avg == null ? '--' : avg + '%'}</b></div>
-    </div>
-    <div class="r-foot">${barcodeSvg(ymd(Date.now()) + (c ? c.en : ''))}<span class="code">${ymd(Date.now(), '')}-${c ? c.en : 'ALL'}-${walk}</span><span class="thanks">THANK YOU FOR WALKING</span></div>`;
-  $('r-paper').querySelectorAll('.r-row').forEach((r) => { r.onclick = () => openInspect(entries.find((e) => e.id === r.dataset.id)); });
+  }).join('');
+  return `
+    <div class="sheet" data-day="${k}">
+      ${top ? '' : `<svg class="zigzag top" viewBox="0 0 320 10" preserveAspectRatio="none" aria-hidden="true"><path d="${ZIG}"/></svg>`}
+      <div class="paper">
+        <div class="r-head">
+          <div class="r-title">*** COLOR HUNTING RECEIPT ***</div>
+          <div class="r-date">DATE: ${ymd(kt)}</div>
+          <div class="r-sub">WALK #${walk}</div>
+          <div class="r-target"><span>TARGET COLOR:</span>${c ? `<span class="sq"></span><span>${c.en} (${c.label})</span>` : '<span>ALL COLORS</span>'}</div>
+        </div>
+        ${newId && list.some((e) => e.id === newId) ? '<div class="r-printed">● PRINTED NEW FIND TO ROLL</div>' : ''}
+        ${rows || `<div class="r-empty">NO ITEMS PRINTED YET<br>${c ? `${c.en} はまだ0枚` : 'SNAP で撮ると印字されます'}</div>`}
+        <div class="r-totals">
+          <div><span>SUBTOTAL FINDS</span><b>${pad2(n)} PCS</b></div>
+          <div><span>AVG COLOR MATCH</span><b>${avg == null ? '--' : avg + '%'}</b></div>
+        </div>
+        <div class="r-foot">${barcodeSvg(ymd(kt) + (c ? c.en : ''))}<span class="code">${ymd(kt, '')}-${c ? c.en : 'ALL'}-${walk}</span><span class="thanks">THANK YOU FOR WALKING</span></div>
+      </div>
+      <svg class="zigzag" viewBox="0 0 320 10" preserveAspectRatio="none" aria-hidden="true"><path d="${ZIG}"/></svg>
+    </div>`;
 }
-function scrollReceiptToEnd() {
+// レシート一覧：1日1枚、新しい日が一番上
+function renderReceipt(newId) {
+  $('r-roll').classList.toggle('black', rcpt.paper === 'black');
+  $('view-receipt').classList.toggle('black-paper', rcpt.paper === 'black');
+  const pool = logPool();
+  const days = poolDays().reverse();
+  if (!days.length) days.push(dayKey());
+  $('r-roll').innerHTML = days.map((k, i) => receiptSheet(k, pool.filter((e) => dayKey(e.createdAt) === k), newId, i === 0)).join('');
+  $('r-roll').querySelectorAll('.r-row').forEach((r) => { r.onclick = () => openInspect(entries.find((e) => e.id === r.dataset.id)); });
+  $('r-qty').textContent = pad2(dayPool().length);
+}
+const sheetOf = (k) => $('r-roll').querySelector(`.sheet[data-day="${k}"]`);
+// 表示中の日のレシートへスクロール（toEnd：その日の最後の写真が見える位置。開いたとき・撮った直後）
+function scrollReceiptTo(k = curDay(), toEnd = false) {
   requestAnimationFrame(() => {
-    const roll = $('r-roll');
-    const rows = roll.querySelectorAll('.r-row');
-    const last = rows[rows.length - 1];
-    roll.scrollTop = last ? last.offsetTop - roll.clientHeight / 2 : 0;
+    const roll = $('r-roll'), sh = sheetOf(k);
+    if (!sh) { roll.scrollTop = 0; return; }
+    const rows = sh.querySelectorAll('.r-row'), last = rows[rows.length - 1];
+    const top = sh.offsetTop - 4;
+    roll.scrollTop = toEnd && last ? Math.max(top, last.offsetTop - roll.clientHeight / 2) : top;
+    syncDayFromScroll(true);
   });
 }
-(() => {
-  const pts = [];
-  for (let x = 0; x <= 320; x += 10) pts.push(`${x},${x % 20 === 0 ? 0 : 10}`);
-  $('r-zig').setAttribute('d', `M0,0 L${pts.join(' L')} L320,0 Z`);
-})();
+const scrollReceiptToEnd = () => scrollReceiptTo(curDay(), true);
+// スクロールで見えているレシート（画面の上から4割の位置にある紙）＝ SAVE で書き出す日
+let lastSyncDay = null;
+function syncDayFromScroll(force) {
+  const roll = $('r-roll');
+  if (screen !== 'out' || outTab !== 'receipt' || !roll.clientHeight) return;
+  const y = roll.scrollTop + roll.clientHeight * 0.4;
+  let k = null;
+  for (const sh of roll.querySelectorAll('.sheet')) { if (sh.offsetTop <= y) k = sh.dataset.day; else break; }
+  if (!k) return;
+  if (k === lastSyncDay && !force) return;
+  lastSyncDay = k;
+  if (k !== curDay()) { selDay = k; renderOut(); }
+  $('r-qty').textContent = pad2(dayPool().length);
+}
+let syncRaf = 0;
+$('r-roll').addEventListener('scroll', () => { cancelAnimationFrame(syncRaf); syncRaf = requestAnimationFrame(() => syncDayFromScroll()); }, { passive: true });
+
 // =========================================================
 // 写真の詳細（ITEM #26）：色タグ・メモ・ベスト・保存・削除
 // =========================================================
@@ -808,7 +874,7 @@ function renderInspectInfo() {
 function openInspect(e, { focusMemo } = {}) {
   if (!e) return;
   inspecting = e;
-  $('i-img').src = thumbUrl(e);
+  $('i-img').src = photoUrl(e);
   $('i-memo').value = e.memo || '';
   renderInspectInfo();
   disarmInspectDel();
@@ -1052,11 +1118,10 @@ async function shareItems(list) {
     createdAt: e.createdAt,
   })));
 }
-const walkCount = () => new Set(entries.map((e) => dayKey(e.createdAt))).size; // 歩いた日数
 
 // ---------- PURE GRID（文字・装飾なしで写真だけを並べる） ----------
 const PURE_GRIDS = [{ id: 'auto', html: 'AUTO' }, { id: '3x3', html: '3×3' }, { id: '3x4', html: '3×4' }, { id: '3x5', html: '3×5' }, { id: '4x4', html: '4×4' }];
-let pure = { grid: 'auto', empty: 'fill', gap: 0, margin: 'none', bg: 'tint', ratio: 'auto', order: null };
+let pure = { grid: 'auto', empty: 'fill', gap: 0, margin: 'none', bg: 'tint', ratio: 'auto', range: 'all', order: null };
 try { Object.assign(pure, JSON.parse(store.get('sanpo-pure') || '{}'), { order: null }); } catch {}
 if (pure.bg === 'off') pure.bg = 'white'; // OFF-WHITE は廃止
 const savePure = () => store.set('sanpo-pure', JSON.stringify({ ...pure, order: null }));
@@ -1071,7 +1136,7 @@ function gridDims(spec, count) {
 // プリセット：SEAMLESS（隙間・余白なし全面敷き詰め）／COLOR BAND（縦長グリッド＋極細ギャップ＋左右のカラー帯）
 const PRESETS = {
   seamless: () => ({ grid: 'auto', gap: 0, margin: 'none', ratio: 'auto', bg: 'tint' }),
-  band: () => ({ grid: logPool().length <= 12 ? '3x4' : '3x5', gap: 4, margin: 'side', ratio: '4:5', bg: 'tint' }),
+  band: () => ({ grid: gridPool().length <= 12 ? '3x4' : '3x5', gap: 4, margin: 'side', ratio: '4:5', bg: 'tint' }),
 };
 function presetOn(id) {
   const p = PRESETS[id]();
@@ -1081,7 +1146,7 @@ function presetOn(id) {
 
 // 書き出す写真と並び順（入れ替えは書き出し用だけ。保存データの順番は変えない）
 function pureSelection() {
-  const pool = logPool();
+  const pool = gridPool();
   const [C, R] = gridDims(pure.grid, pool.length);
   const base = pool.slice(-C * R); // 多いときは新しい方から採用（並びは撮った順）
   const ids = base.map((e) => e.id);
@@ -1113,7 +1178,7 @@ async function renderPure(canvas) {
 function renderOut() {
   $('app').dataset.otab = outTab;
   document.querySelectorAll('[data-otab]').forEach((b) => { if (b.tagName === 'BUTTON') b.setAttribute('aria-selected', String(b.dataset.otab === outTab)); });
-  const c = todayColor(), n = logPool().length;
+  const c = todayColor(), n = outPool().length;
   $('o-title').innerHTML = `<span class="led${c ? '' : ' multi'}"></span><b>${c ? c.en : 'ALL'}</b> · ${pad2(n)} FINDS`;
   renderOutMode();
   renderSettings();
@@ -1149,15 +1214,25 @@ function settingDefs() {
     isOn: (it) => it.id === cur,
     pick: (it) => pickColor(it.id),
   };
+  const dayItems = () => poolDays().reverse().map((k) => {
+    const cnt = logPool().filter((e) => dayKey(e.createdAt) === k).length;
+    return { id: k, html: `${dayLabel(k)} <small>${pad2(cnt)}</small>`, short: dayLabel(k) };
+  });
+  const pickDay = (k) => { selDay = k; swapSel = null; pure.order = null; renderOut(); if (outTab === 'receipt') scrollReceiptTo(k); };
   if (outTab === 'receipt') {
     const setR = (patch) => { Object.assign(rcpt, patch); saveRcpt(); renderReceipt(); renderOut(); };
     return [color,
+      { key: 'day', label: 'DAY', drawer: true, items: dayItems(), isOn: (it) => it.id === curDay(), pick: (it) => pickDay(it.id) },
       { key: 'ratio', label: 'RATIO', items: [{ id: 'story', html: '9:16' }, { id: 'compact', html: '4:5' }], isOn: (it) => rcpt.ratio === it.id, pick: (it) => setR({ ratio: it.id }) },
       { key: 'paper', label: 'PAPER', items: [{ id: 'white', html: '<span class="sw" style="--c:#F4F3EE"></span>WHITE' }, { id: 'black', html: '<span class="sw" style="--c:#141518"></span>BLACK' }], isOn: (it) => rcpt.paper === it.id, pick: (it) => setR({ paper: it.id }) },
     ];
   }
   const set = (patch) => { Object.assign(pure, patch); savePure(); swapSel = null; renderOut(); };
   return [color,
+    { key: 'range', label: 'RANGE', drawer: true,
+      items: [{ id: 'all', html: `ALL <small>${pad2(logPool().length)}</small>`, short: 'ALL' }, ...dayItems()],
+      isOn: (it) => (it.id === 'all' ? pure.range !== 'day' : pure.range === 'day' && it.id === curDay()),
+      pick: (it) => { if (it.id === 'all') set({ range: 'all', order: null }); else { pure.range = 'day'; savePure(); pickDay(it.id); } } },
     { key: 'preset', label: 'PRESET', items: [{ id: 'seamless', html: 'SEAMLESS' }, { id: 'band', html: 'COLOR BAND' }], isOn: (it) => presetOn(it.id), pick: (it) => set({ ...PRESETS[it.id](), order: null }), none: '—' },
     { key: 'ratio', label: 'RATIO', drawer: true, items: [{ id: 'auto', html: 'AUTO' }, { id: '1:1', html: '1:1' }, { id: '4:5', html: '4:5' }, { id: '9:16', html: '9:16' }], isOn: (it) => it.id === pure.ratio, pick: (it) => set({ ratio: it.id }) },
     { key: 'custom', label: 'CUSTOM', drawer: true, panel: true, summary: customSummary() },
@@ -1257,7 +1332,7 @@ document.addEventListener('click', (ev) => { if (drawerKey && !ev.target.closest
 let gridUrl = null, gridBlob = null, gridSeq = 0;
 async function updateGrid() {
   const seq = ++gridSeq;
-  const empty = !logPool().length;
+  const empty = !gridPool().length;
   $('g-empty').hidden = !empty;
   $('o-save').disabled = true;
   if (empty) {
@@ -1293,7 +1368,7 @@ function renderGridBar() {
   const sel = swapSel != null && L;
   $('g-detail').hidden = $('g-del').hidden = !sel;
   disarmGridDel();
-  $('g-reset').hidden = sel || !L || L.ids.every((id, i) => id === logPool().slice(-L.ids.length)[i].id);
+  $('g-reset').hidden = sel || !L || L.ids.every((id, i) => id === gridPool().slice(-L.ids.length)[i].id);
   $('g-info').textContent = !L ? '' : sel
     ? `${pad2(swapSel + 1)} SELECTED → TAP ANOTHER TO SWAP`
     : `${pad2(L.n)} PHOTOS · ${L.C}×${L.R}${L.total > L.n ? ` (OF ${pad2(L.total)})` : ''} · TAP 2 TO SWAP`;
@@ -1367,12 +1442,12 @@ const RECEIPT_ITEMS = 14; // レシート明細に載せる上限（写真は 9:
 async function receiptBlob(list) {
   await fontsReady;
   const canvas = document.createElement('canvas');
-  drawReceipt(canvas, await shareItems(list.slice(-RECEIPT_ITEMS)), todayColor(), rcpt.ratio, walkCount(), rcpt.paper);
+  drawReceipt(canvas, await shareItems(list.slice(-RECEIPT_ITEMS)), todayColor(), rcpt.ratio, walkNo(), rcpt.paper);
   return toBlob(canvas, 'image/jpeg', 0.92);
 }
 // 収録内容の説明（例：9:16 · 1080×1920 · 写真 最新9枚 / 全12枚）
 function saveSpec(w, h) {
-  const total = logPool().length;
+  const total = outPool().length;
   if (outTab === 'grid') {
     const n = pureLayout ? pureLayout.n : 0;
     return `${pure.ratio === 'auto' ? 'AUTO' : pure.ratio} · ${w}×${h} · ${n < total ? `最新${n}枚 / 全${total}枚` : `全${total}枚`}`;
@@ -1382,7 +1457,7 @@ function saveSpec(w, h) {
 }
 let saving = false;
 $('o-save').onclick = async () => {
-  const list = logPool();
+  const list = outPool();
   if (!list.length) { toast('まだ写真がありません。CAMERA で撮ってね'); return; }
   if (saving) return;
   saving = true;
@@ -1394,7 +1469,7 @@ $('o-save').onclick = async () => {
     else {
       // ちぎり演出（紙が下に落ちる）と画像生成を同時に → 紙はすぐ印字し直される（データは消えない）
       tick(420, 0.09, 0.06);
-      const p = $('r-sheet'); // 紙本体とギザギザを一緒に動かす
+      const p = sheetOf(curDay()) || document.createElement('div'); // 表示中の日の紙（本体とギザギザ）を一緒に動かす
       p.classList.remove('tearing'); void p.offsetWidth; p.classList.add('tearing');
       [blob] = await Promise.all([receiptBlob(list), wait(440)]);
       p.classList.remove('tearing');
@@ -1407,7 +1482,7 @@ $('o-save').onclick = async () => {
     toast('画像を作れませんでした');
   } finally {
     saving = false;
-    $('r-sheet').classList.remove('tearing'); // 失敗しても紙を傾いたまま残さない
+    $('r-roll').querySelectorAll('.sheet.tearing').forEach((x) => x.classList.remove('tearing')); // 失敗しても紙を傾いたまま残さない
   }
 };
 let svUrl = null, svFile = null;
@@ -1548,7 +1623,7 @@ $('export-btn').onclick = async () => {
   btn.disabled = true;
   try {
     const out = [];
-    for (const e of entries) out.push({ ...e, image: await blobToDataUrl(e.image) });
+    for (const { thumb, ...e } of entries) out.push({ ...e, image: await blobToDataUrl(e.image) }); // サムネは読み込み時に作り直すので入れない
     const json = JSON.stringify({ app: 'sanpo-zukan', version: 1, exportedAt: Date.now(), entries: out });
     const d = new Date();
     const name = `hue-hunt-backup-${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}.json`;
@@ -1621,7 +1696,7 @@ $('import-file').addEventListener('change', async (ev) => {
   entries.sort((a, b) => a.createdAt - b.createdAt);
   renderGrid();
   $('menu-stat').textContent = `STORED: ${String(entries.length).padStart(3, '0')} PHOTOS（この端末内）`;
-  backfillHex();
+  backfillHex().then(backfillThumbs);
   toast(`${added} 件を追加` + (skipped ? `（${skipped} 件は登録済み）` : '') + (broken ? `・${broken} 件は壊れていて読めず` : ''));
 });
 
@@ -1643,6 +1718,30 @@ async function backfillHex() {
   if (changed) renderGrid();
 }
 
+// サムネを持っていない写真（このアップデート前に撮ったもの・読み込んだもの）は、元写真から作って保存しておく
+let thumbing = false;
+async function backfillThumbs() {
+  if (thumbing) return;
+  thumbing = true;
+  let changed = false;
+  try {
+    for (const e of entries.filter((x) => !(x.thumb instanceof Blob))) {
+      try {
+        const img = await loadImage(e.image);
+        e.thumb = await makeThumb(img);
+        await putEntry(e);
+        changed = true;
+      } catch (err) {
+        console.warn('サムネを作れませんでした', err); // 壊れた写真はそのまま（元写真で代用）
+      }
+      await new Promise((r) => setTimeout(r, 0)); // 撮影や操作を止めないよう1枚ずつ譲る
+    }
+  } finally {
+    thumbing = false;
+  }
+  if (changed) renderGrid();
+}
+
 // ---------- 窓のタイトルバーの × ：その窓を閉じる（全ダイアログ共通） ----------
 document.querySelectorAll('dialog .win-x').forEach((b) => {
   b.addEventListener('click', () => b.closest('dialog').close());
@@ -1658,7 +1757,7 @@ document.querySelectorAll('dialog .win-x').forEach((b) => {
   }
   renderGrid();
   showScreen('camera'); // 起動したらすぐ撮れる
-  backfillHex();
+  backfillHex().then(backfillThumbs);
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

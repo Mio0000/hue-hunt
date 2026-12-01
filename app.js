@@ -25,16 +25,20 @@ const FRAMES = [
 ];
 
 // ワンカラー・ウォーク用の色（h:0-360, s,l:0-1）
+// オレンジと茶色は「光の強さ」で分ける：HSL の明るさだと鮮やかな色ほど暗く出て両者が重なるので、HSV（V＝いちばん強い光の量、Sv＝鮮やかさ）を使う
+const hsv = (s, l) => { const v = l + s * Math.min(l, 1 - l); return [v, v === 0 ? 0 : 2 * (1 - l / v)]; };
+// オレンジのど真ん中：明るくて鮮やか（少し陰っていても、鮮やかさが十分ならオレンジ）。ここに入る色は茶色にしない
+const orangeCore = (h, s, l) => { const [v, sv] = hsv(s, l); return h >= 12 && h < 40 && v >= 0.7 && sv >= (v >= 0.85 ? 0.6 : 0.75); };
 // test: ど真ん中のその色 / near: その周りの「〜っぽい色」（近い色は NEAR_WEIGHT の重みで数える）
 const COLORS = [
   { id: 'red', label: '赤', en: 'RED', hex: '#e53935', test: (h, s, l) => s > 0.35 && l > 0.2 && l < 0.75 && (h >= 345 || h < 12), near: (h, s, l) => s > 0.2 && l > 0.1 && l < 0.85 && (h >= 330 || h < 22) }, // 朱色・えんじ・ワインレッド・ピンク寄りの赤
-  { id: 'orange', label: 'オレンジ', en: 'ORANGE', hex: '#fb8c00', test: (h, s, l) => s > 0.55 && l > 0.42 && l < 0.8 && h >= 12 && h < 40, near: (h, s, l) => s > 0.3 && l > 0.2 && l < 0.85 && h >= 5 && h < 50 }, // 朱色・山吹寄り
+  { id: 'orange', label: 'オレンジ', en: 'ORANGE', hex: '#fb8c00', test: orangeCore, near: (h, s, l) => { const [v, sv] = hsv(s, l); return h >= 6 && h < 48 && v >= 0.58 && sv >= 0.5; } }, // 朱色・山吹寄り・陰のオレンジ
   { id: 'yellow', label: '黄', en: 'YELLOW', hex: '#fdd835', test: (h, s, l) => s > 0.4 && l > 0.3 && l < 0.88 && h >= 40 && h < 68, near: (h, s, l) => s > 0.28 && l > 0.25 && l < 0.92 && h >= 35 && h < 80 }, // 山吹・黄緑寄り・クリーム
   { id: 'green', label: '緑', en: 'GREEN', hex: '#43a047', test: (h, s, l) => s > 0.22 && l > 0.15 && l < 0.82 && h >= 68 && h < 165, near: (h, s, l) => s > 0.14 && l > 0.08 && l < 0.88 && h >= 58 && h < 180 }, // 黄緑・深緑・青緑
   { id: 'blue', label: '青', en: 'BLUE', hex: '#1e88e5', test: (h, s, l) => s > 0.3 && l > 0.15 && l < 0.85 && h >= 165 && h < 255, near: (h, s, l) => s > 0.16 && l > 0.08 && l < 0.9 && h >= 155 && h < 270 }, // 水色・紺・青紫寄り
   { id: 'purple', label: '紫', en: 'PURPLE', hex: '#8e24aa', test: (h, s, l) => s > 0.22 && l > 0.15 && l < 0.88 && h >= 255 && h < 295, near: (h, s, l) => s > 0.14 && l > 0.08 && l < 0.85 && h >= 240 && h < 318 }, // 藤色・青紫・赤紫
   { id: 'pink', label: 'ピンク', en: 'PINK', hex: '#f06292', test: (h, s, l) => s > 0.3 && ((h >= 295 && h < 345 && l > 0.3) || ((h >= 345 || h < 12) && l >= 0.75 && l < 0.93)), near: (h, s, l) => s > 0.18 && l > 0.45 && (h >= 280 || h < 20) }, // 桜色・サーモン寄り・薄紫寄り
-  { id: 'brown', label: '茶', en: 'BROWN', hex: '#8d6e63', test: (h, s, l) => h >= 8 && h < 50 && ((s > 0.15 && s < 0.75 && l > 0.1 && l < 0.55) || (s > 0.15 && s < 0.55 && l >= 0.55 && l < 0.85)), near: (h, s, l) => s > 0.12 && l > 0.06 && l < 0.55 && (h >= 350 || h < 55) }, // こげ茶・赤茶・レンガ・キャメル・ベージュ
+  { id: 'brown', label: '茶', en: 'BROWN', hex: '#8d6e63', test: (h, s, l) => { const [v, sv] = hsv(s, l); return h >= 8 && h < 50 && !orangeCore(h, s, l) && ((v > 0.12 && v < 0.7 && sv > 0.2) || (sv >= 0.15 && sv < 0.6 && v < 0.93)); }, near: (h, s, l) => { const [v, sv] = hsv(s, l); return (h >= 350 || h < 56) && v > 0.08 && v < 0.78 && sv > 0.12; } }, // こげ茶・赤茶・レンガ・キャメル・ベージュ
   { id: 'white', label: '白', en: 'WHITE', hex: '#f7f5f0', test: (h, s, l) => l > 0.85 && s < 0.35, near: (h, s, l) => l > 0.74 && s < 0.4 }, // 生成り・薄いグレー
   { id: 'black', label: '黒', en: 'BLACK', hex: '#222222', test: (h, s, l) => l < 0.14, near: (h, s, l) => l < 0.22 }, // こげ茶・紺に近い暗い色
   { id: 'mono', label: 'モノ', en: 'MONO', hex: '#9A9CA1', test: (h, s, l) => s < 0.1 && l > 0.1 && l < 0.92, near: (h, s, l) => s < 0.2 }, // 白・グレー・黒（無彩色）
